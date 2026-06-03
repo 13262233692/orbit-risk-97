@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>轨道碰撞风险分析系统 | Orbit Collision Risk Analysis</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">正在处理...</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1>🛰️ 轨道碰撞风险分析系统</h1>
+            <p>Orbit Collision Risk Analysis & Visualization Platform</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="control-panel">
+                <h2>参数配置</h2>
+                
+                <div class="form-group">
+                    <label for="tleFile">上传TLE文件</label>
+                    <input type="file" id="tleFile" accept=".txt,.tle">
+                </div>
+
+                <button class="btn btn-secondary" id="loadSampleBtn">📥 加载示例数据</button>
+
+                <div class="form-group">
+                    <label for="tleText">或粘贴TLE数据</label>
+                    <textarea id="tleText" rows="8" style="width: 100%; padding: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-family: monospace;"></textarea>
+                </div>
+
+                <button class="btn btn-secondary" id="parseTextBtn">📝 解析TLE文本</button>
+
+                <div class="file-info" id="fileInfo" style="display: none;"></div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="predictionHours">预测时长 (小时)</label>
+                        <input type="number" id="predictionHours" value="24" min="1" max="168">
+                    </div>
+                    <div class="form-group">
+                        <label for="stepSeconds">计算步长 (秒)</label>
+                        <input type="number" id="stepSeconds" value="300" min="60" max="3600">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="thresholdKm">接近阈值 (公里)</label>
+                        <input type="number" id="thresholdKm" value="1000" min="10" max="10000">
+                    </div>
+                    <div class="form-group">
+                        <label for="orbitPoints">轨道点数</label>
+                        <input type="number" id="orbitPoints" value="150" min="50" max="500">
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" id="analyzeBtn" disabled>🚀 开始分析</button>
+
+                <div class="error-message" id="errorMessage"></div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value" id="satCount">0</div>
+                        <div class="stat-label">目标数量</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="approachCount">0</div>
+                        <div class="stat-label">接近事件</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="highRiskCount">0</div>
+                        <div class="stat-label">高风险</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="minDistance">-</div>
+                        <div class="stat-label">最近距离 (km)</div>
+                    </div>
+                </div>
+
+                <div class="close-events" id="closeEvents" style="display: none;">
+                    <h3>⚠️ 最近接近事件</h3>
+                    <div id="eventsList"></div>
+                </div>
+
+                <div class="maneuver-section" id="maneuverSection" style="display: none;">
+                    <h3>🚀 规避机动规划</h3>
+                    <div class="maneuver-summary" id="maneuverSummary"></div>
+                    <div id="maneuverList"></div>
+                </div>
+            </div>
+
+            <div class="visualization-area">
+                <div class="viz-section">
+                    <h2 style="display: flex; justify-content: space-between; align-items: center;">
+                        <span>🌍 3D 轨道可视化</span>
+                    </h2>
+                    <div class="orbit-controls">
+                        <button class="orbit-btn active" data-view="all">全部轨道</button>
+                        <button class="orbit-btn" data-view="high">高风险目标</button>
+                        <button class="orbit-btn" data-view="none">仅地球</button>
+                        <button class="orbit-btn" id="toggleAnimation">⏸ 暂停动画</button>
+                    </div>
+                    <div class="time-info" id="timeInfo">
+                        当前时间: <span id="currentTime"></span>
+                    </div>
+                    <div id="orbit3d"></div>
+                </div>
+
+                <div class="viz-section">
+                    <h2>🔥 碰撞风险矩阵热力图</h2>
+                    <div id="heatmap-container">
+                        <div class="heatmap-wrapper">
+                            <canvas id="heatmap"></canvas>
+                        </div>
+                        <div class="heatmap-tooltip" id="heatmapTooltip"></div>
+                    </div>
+                    <div class="legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #1a3a5c;"></div>
+                            <span>无风险</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #2d8f6f;"></div>
+                            <span>低风险 (0-0.4)</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #f39c12;"></div>
+                            <span>中风险 (0.4-0.7)</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #e74c3c;"></div>
+                            <span>高风险 (0.7-1.0)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/orbit3d.js"></script>
+    <script src="js/heatmap.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
